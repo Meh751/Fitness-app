@@ -914,6 +914,23 @@ body::before{background:#000}
 .bw-raw .row b[class]{display:inline-flex;align-items:center;gap:7px}
 .pstats b[class*="st-"]{color:var(--st-ink)}
 
+/* gauges */
+.gz{position:relative;display:block;margin:8px 2px 7px}
+.gz-b{display:flex;gap:2px;height:6px;border-radius:999px;overflow:hidden}
+.gz-b i{display:block;min-width:2px;background:var(--st);opacity:.9}
+.gz-m{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:var(--surface);border:4px solid var(--st-ink,var(--ink));box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.bw-comp button.on .gz-m{background:#fff}
+.gz.big{margin:14px 16px 0;padding-top:30px}
+.gz.big .gz-r{position:relative}
+.gz.big .gz-b{height:12px;gap:3px}
+.gz.big .gz-m{width:20px;height:20px;margin:-10px 0 0 -10px;border-width:5px}
+.gz-v{position:absolute;top:0;white-space:nowrap;font:700 15px/1 var(--f-display);font-variant-numeric:tabular-nums;color:#fff;background:var(--st-ink);padding:5px 8px;border-radius:8px}
+.gz-v small{font:500 11px var(--f-body);margin-left:2px;opacity:.9}
+.gz-t{position:relative;height:18px;margin-top:6px}
+.gz-t span{position:absolute;top:0;transform:translateX(-50%);font-size:11.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.gz-d{margin:2px 14px 8px;font-size:14px;line-height:1.4;color:var(--muted)}
+.gz-d b{color:var(--ink);font-weight:600}
+
 :root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
 </head>
 <body>
@@ -2070,7 +2087,7 @@ function runImport(txt){
   catch(e){er.textContent=importMsg(e);er.hidden=false;}
 }
 function applyTheme(){if(!IS_PWA)return;const r=document.documentElement;if(S.theme==='light'||S.theme==='dark')r.setAttribute('data-theme',S.theme);else r.removeAttribute('data-theme');}
-const APP_VERSION='13 nov. · 15';
+const APP_VERSION='14 nov. · 16';
 function renderSettings(){
   $('appVer').textContent='Version '+APP_VERSION+(IS_PWA?(isStandalone()?' · app installée':' · navigateur'):' · app Claude');
   const pr=S.prof;$('profSum').innerHTML=pr?`<b style="color:var(--ink)">${GOALS[pr.goal][1]} · ${LEVELS[pr.level].toLowerCase()} · ${pr.freq} séances par semaine</b><br>${fmt1(curWeight())} kg · ${pr.h} cm · ${pr.age} ans${pr.target?` · objectif ${fmt1(pr.target)} kg`:''}`:'Réponds à quelques questions (poids, taille, âge, objectif) pour adapter tes séances et tes apports.';
@@ -2702,28 +2719,52 @@ const rng=(lo,hi,u)=>`${fmtM(lo)} à ${fmtM(hi)}${u?' '+u:''}`;
 function status(k,m){
   const p=S.prof,v=mv(m,k);if(v==null||!p||p.age<18)return null;
   const f=p.sex==='f',sx=f?'femme':'homme',who=`${sx}, ${p.age} ans`,OK='Dans le repère';
-  const o=(lv,txt,ref,by,band)=>({lv,txt,ref,by,band});
-  const up=(a,b,ref,by)=>o(v<a?'g':v<b?'w':'b',v<a?OK:v<b?'Un peu élevé':'Élevé',ref,by,[-1e9,a]);
-  const fatSt=(pct,q)=>{const r=FATREF[f?'f':'m'].find(x=>p.age<x[0]),lo=q*r[1],hi=q*r[2],ref=rng(lo,hi,q===1?'%':'kg'),b=[lo,hi];
-    return pct<r[1]?o('w','Bas',ref,who,b):pct<r[2]?o('g',OK,ref,who,b):pct<r[3]?o('w','Un peu élevé',ref,who,b):o('b','Élevé',ref,who,b);};
+  /* z = the coloured zones of the gauge, in the unit of the measure: [from, to, level] */
+  const o=(lv,txt,ref,by,band,z)=>({lv,txt,ref,by,band,z});
+  const up=(a,b,ref,by,z0,z1,inc)=>{const lv=(inc?v<=a:v<a)?'g':(inc?v<=b:v<b)?'w':'b';return o(lv,lv==='g'?OK:lv==='w'?'Un peu élevé':'Élevé',ref,by,[-1e9,a],[[z0,a,'g'],[a,b,'w'],[b,z1,'b']]);};
+  const fatSt=(pct,q)=>{const r=FATREF[f?'f':'m'].find(x=>p.age<x[0]),lo=q*r[1],hi=q*r[2],ob=q*r[3],ref=rng(lo,hi,q===1?'%':'kg'),b=[lo,hi],z=[[Math.max(0,lo-(hi-lo)*.4),lo,'w'],[lo,hi,'g'],[hi,ob,'w'],[ob,ob+(ob-lo)*.7,'b']];
+    return pct<r[1]?o('w','Bas',ref,who,b,z):pct<r[2]?o('g',OK,ref,who,b,z):pct<r[3]?o('w','Un peu élevé',ref,who,b,z):o('b','Élevé',ref,who,b,z);};
   if(k==='fat')return fatSt(v,1);
   if(k==='fm')return m.kg?fatSt(v/m.kg*100,m.kg/100):null;
-  if(k==='bmi'){const lo=p.age>=70?22:18.5,ref=rng(lo,25,''),b=[lo,25];return v<lo?o('w','Bas',ref,who,b):v<25?o('g',OK,ref,who,b):v<30?o('w','Un peu élevé',ref,who,b):o('b','Élevé',ref,who,b);}
-  if(k==='vf'){const own=m.rg&&m.rg.vf,top=own?own[1]:kindOf(m)==='visbody'?10:12;return up(top+.001,top*1.5+.001,`${fmtM(top)} ou moins`,own?'repère Visbody':'échelle de l\'appareil');}
-  if(k==='waist'){const a=f?80:94;return up(a,(f?88:102)+.001,`moins de ${a} cm`,sx);}
-  if(k==='whr'){const a=f?.85:.9;return up(a,a+.1,`moins de ${fmtM(a)}`,sx);}
-  if(k==='ma'){const ref=`${p.age} ans ou moins`,b=[-1e9,p.age];return v<=p.age?o('g',v<p.age?'Plus jeune que ton âge':'Égal à ton âge',ref,'ton âge',b):v<=p.age+5?o('w','Au-dessus de ton âge',ref,'ton âge',b):o('b','Bien au-dessus de ton âge',ref,'ton âge',b);}
-  if(k==='water'){if(!m.kg)return null;const pc=v/m.kg*100,lo=f?45:50,hi=f?60:65,ref=`${lo} à ${hi} % du poids`,b=[lo*m.kg/100,hi*m.kg/100];return pc<lo?o('w','Bas',ref,sx,b):pc<=hi?o('g',OK,ref,sx,b):o('w','Élevé',ref,sx,b);}
-  if(k==='ecwr')return o(v<=.39?'g':v<=.4?'w':'b',v<=.39?OK:v<=.4?'Un peu élevé':'Élevé','0,36 à 0,39','repère courant',[.36,.39]);
-  if(k==='SarcopeniaSMI'){const c=f?5.5:7;return o(v>=c?'g':'b',v>=c?OK:'Bas',`${fmtM(c)} ou plus`,sx,[c,1e9]);}
+  if(k==='bmi'){const lo=p.age>=70?22:18.5,ref=rng(lo,25,''),b=[lo,25],z=[[lo-3.5,lo,'w'],[lo,25,'g'],[25,30,'w'],[30,40,'b']];return v<lo?o('w','Bas',ref,who,b,z):v<25?o('g',OK,ref,who,b,z):v<30?o('w','Un peu élevé',ref,who,b,z):o('b','Élevé',ref,who,b,z);}
+  if(k==='vf'){const own=m.rg&&m.rg.vf,top=own?own[1]:kindOf(m)==='visbody'?10:12;return up(top,top*1.5,`${fmtM(top)} ou moins`,own?'repère Visbody':'échelle de l\'appareil',0,top*2.5,true);}
+  if(k==='waist'){const a=f?80:94,b=f?88:102;return up(a,b,`moins de ${a} cm`,sx,a-25,b+25);}
+  if(k==='whr'){const a=f?.85:.9;return up(a,a+.1,`moins de ${fmtM(a)}`,sx,a-.2,a+.3);}
+  if(k==='ma'){const ref=`${p.age} ans ou moins`,b=[-1e9,p.age],z=[[p.age-15,p.age,'g'],[p.age,p.age+5,'w'],[p.age+5,p.age+20,'b']];return v<=p.age?o('g',v<p.age?'Plus jeune que ton âge':'Égal à ton âge',ref,'ton âge',b,z):v<=p.age+5?o('w','Au-dessus de ton âge',ref,'ton âge',b,z):o('b','Bien au-dessus de ton âge',ref,'ton âge',b,z);}
+  if(k==='water'){if(!m.kg)return null;const q=m.kg/100,pc=v/q,lo=f?45:50,hi=f?60:65,ref=`${lo} à ${hi} % du poids`,b=[lo*q,hi*q],z=[[(lo-12)*q,lo*q,'w'],[lo*q,hi*q,'g'],[hi*q,(hi+6)*q,'w']];return pc<lo?o('w','Bas',ref,sx,b,z):pc<=hi?o('g',OK,ref,sx,b,z):o('w','Élevé',ref,sx,b,z);}
+  if(k==='ecwr')return o(v<=.39?'g':v<=.4?'w':'b',v<=.39?OK:v<=.4?'Un peu élevé':'Élevé','0,36 à 0,39','repère courant',[.36,.39],[[.34,.39,'g'],[.39,.4,'w'],[.4,.43,'b']]);
+  if(k==='SarcopeniaSMI'){const c=f?5.5:7;return o(v>=c?'g':'b',v>=c?OK:'Bas',`${fmtM(c)} ou plus`,sx,[c,1e9],[[c-2.5,c,'b'],[c,c+4,'g']]);}
   const sg=k.match(SEGRE);
   if(sg){const q=m.q&&m.q[k];if(!q)return null;
     return sg[1]==='f'?o(q==='h'?'w':'g',q==='h'?'Élevé':q==='b'?'Bas':'Normal',null,'avis Visbody'):o(q==='b'?'w':'g',q==='b'?'Bas':q==='h'?'Élevé':'Normal',null,'avis Visbody');}
   const r=m.rg&&m.rg[k];
-  if(r&&k!=='bmr'&&k!=='kg'){const ref=rng(r[0],r[1],metInfo(k)[1]),by='repère Visbody';
-    if(k==='mm'||k==='smm'||k==='ffm')return v<r[0]*.9?o('b','Bas',ref,by,r):v<r[0]?o('w','Un peu bas',ref,by,r):o('g',v>r[1]?'Au-dessus du repère':OK,ref,by,r);
-    return v<r[0]?o('w','Bas',ref,by,r):v>r[1]?o('w','Élevé',ref,by,r):o('g',OK,ref,by,r);}
+  if(r&&k!=='bmr'&&k!=='kg'){const ref=rng(r[0],r[1],metInfo(k)[1]),by='repère Visbody',w=r[1]-r[0];
+    if(k==='mm'||k==='smm'||k==='ffm'){const z=[[r[0]*.78,r[0]*.9,'b'],[r[0]*.9,r[0],'w'],[r[0],r[1]+w*.6,'g']];return v<r[0]*.9?o('b','Bas',ref,by,r,z):v<r[0]?o('w','Un peu bas',ref,by,r,z):o('g',v>r[1]?'Au-dessus du repère':OK,ref,by,r,z);}
+    const z=[[r[0]-w*.6,r[0],'w'],[r[0],r[1],'g'],[r[1],r[1]+w*.6,'w']];
+    return v<r[0]?o('w','Bas',ref,by,r,z):v>r[1]?o('w','Élevé',ref,by,r,z):o('g',OK,ref,by,r,z);}
   return null;
+}
+/* gauge: the zones side by side, a marker on the value, and how far the next colour is */
+const LVN={g:'du vert',w:'de l\'orange',b:'du rouge'};
+function gaugeDist(st,v,unit){
+  const z=st.z,u=unit?' '+unit:'';let i=z.findIndex(q=>v>=q[0]&&v<q[1]);if(i<0)i=v<z[0][0]?0:z.length-1;
+  if(z[i][2]!==st.lv){const j=z.findIndex((q,n)=>q[2]===st.lv&&Math.abs(n-i)<=1&&(v>=q[0]-1e-9&&v<=q[1]+1e-9));if(j>=0)i=j;}
+  const to=lv=>{let best=null;z.forEach((q,n)=>{if(q[2]!==lv||n===i)return;const d=n>i?q[0]-v:v-q[1];if(best==null||d<best)best=d;});return best==null?null:Math.max(0,best);};
+  const dg=to('g'),dw=to('w'),db=to('b'),t=d=>`${fmtM(d)}${u}`;
+  if(st.lv==='b')return `Tu es dans le rouge${dw!=null?`, à <b>${t(dw)}</b> de l'orange`:''}${dg!=null?`${dw!=null?' et':','} à <b>${t(dg)}</b> du vert`:''}.`;
+  if(st.lv==='w')return `Tu es dans l'orange${dg!=null?`, à <b>${t(dg)}</b> du vert`:''}${db!=null?`${dg!=null?' et':','} à <b>${t(db)}</b> du rouge`:''}.`;
+  const cand=[['w',dw],['b',db]].filter(q=>q[1]!=null).sort((a,b)=>a[1]-b[1])[0];
+  return cand?`Tu es dans le vert, avec <b>${t(cand[1])}</b> de marge avant ${cand[0]==='w'?'l\'orange':'le rouge'}.`:'Tu es dans le vert.';
+}
+function gaugeHtml(st,v,unit,full){
+  if(!st||!st.z)return '';
+  const z=st.z.map(q=>q.slice()),e=z.length-1,pad=(z[e][1]-z[0][0])*.05;
+  if(v<z[0][0]+pad)z[0][0]=v-pad;if(v>z[e][1]-pad)z[e][1]=v+pad;
+  const a=z[0][0],span=z[e][1]-a,pos=n((v-a)/span*100);
+  const segs=z.map(q=>`<i class="st-${q[2]}" style="flex:${n((q[1]-q[0])/span*100)} 1 0"></i>`).join('');
+  if(!full)return `<span class="gz" aria-hidden="true"><span class="gz-b">${segs}</span><span class="gz-m st-${st.lv}" style="left:${pos}%"></span></span>`;
+  const ticks=z.slice(1).map(q=>`<span style="left:${n((q[0]-a)/span*100)}%">${fmtM(q[0])}</span>`).join('');
+  return `<div class="gz big" role="img" aria-label="Jauge : ${fmtM(v)}${unit?' '+unit:''}, ${st.txt}"><div class="gz-v st-${st.lv}" style="left:${pos}%;transform:translateX(-${pos}%)">${fmtM(v)}${unit?`<small>${unit}</small>`:''}</div><div class="gz-r"><span class="gz-b">${segs}</span><span class="gz-m st-${st.lv}" style="left:${pos}%"></span></div><div class="gz-t">${ticks}</div></div><p class="gz-d">${gaugeDist(st,v,unit)}</p>`;
 }
 function compHtml(){
   const srcs=compSrcs();if(!srcs.length)return '';
@@ -2734,11 +2775,11 @@ function compHtml(){
   const tog=srcs.length>1?`<div class="seg3 n${Math.min(srcs.length,3)} bw-src" role="group" aria-label="Appareil">${srcs.map(s=>`<button type="button" data-bsrc="${esc(s)}" class="${s===cs?'on':''}" aria-pressed="${s===cs}">${esc(SRC[s]||s)}</button>`).join('')}</div><p class="hint bw-note">Chaque appareil mesure à sa façon : les courbes suivent un seul appareil à la fois.</p>`:'';
   const lastOf=k=>{const xs=E.filter(m=>mv(m,k)!=null);return xs[xs.length-1];},stS=status(sel,lastOf(sel));
   const card=`<article class="pg" id="metCard"><div class="pg-h"><div><div class="pg-n">${esc(info[0])}</div><div class="pg-s">${ser.length<2?`1 bilan ${esc(SRC[cs]||cs)} · le ${dShort(f.t)}`:`${ser.length} bilans ${esc(SRC[cs]||cs)} depuis le ${dShort(f.t)}`}</div></div><div class="pg-v"><b>${fmtM(l.max)}<small>${info[1]}</small></b>${chip}</div></div>
-    ${stS?`<div class="st-line st-${stS.lv}"><i class="dot"></i><span>${stS.txt}</span><small>${stS.ref?`repère ${stS.ref} · `:''}${esc(stS.by)}</small></div>`:S.prof&&S.prof.age>=18?'<div class="st-line"><small>Pas de repère santé reconnu pour cette mesure.</small></div>':''}
+    ${stS?`<div class="st-line st-${stS.lv}"><i class="dot"></i><span>${stS.txt}</span><small>${stS.ref?`repère ${stS.ref} · `:''}${esc(stS.by)}</small></div>${gaugeHtml(stS,l.max,info[1],true)}`:S.prof&&S.prof.age>=18?'<div class="st-line"><small>Pas de repère santé reconnu pour cette mesure.</small></div>':''}
     <div class="ch-wrap">${chartSvg(ser,'@m:'+sel,info[0],{unit:info[1],min:Math.abs(l.max)<3?.01:Math.abs(l.max)<30?.5:1,band:stS&&stS.band})}<div class="ch-tip" hidden></div></div>${ser.length<2?'<p class="pg-one">Encore un bilan et la courbe apparaît.</p>':''}</article>`;
   const cell=k=>{const xs=E.filter(m=>mv(m,k)!=null),lm=xs[xs.length-1],v=mv(lm,k),dd=Math.round((v-mv(xs[0],k))*1000)/1000,i=metInfo(k);return {v,dd,i,n:xs.length,st:status(k,lm)};};
   const cnt={g:0,w:0,b:0};K.all.forEach(k=>{const st=cell(k).st;if(st)cnt[st.lv]++;});
-  const tiles=K.main.map(k=>{const c=cell(k);return `<button type="button" data-met="${k}" class="${k===sel?'on':''}${c.st?' st-'+c.st.lv:''}" aria-pressed="${k===sel}"><small>${esc(c.i[0])}</small><b>${fmtM(c.v)}<span>${c.i[1]}</span></b>${c.st?`<em>${c.st.txt}</em>`:''}<i class="${c.dd&&c.i[2]&&(c.dd>0?1:-1)===c.i[2]?'g':''}">${c.n>1&&c.dd?sgn(c.dd)+(c.i[1]?' '+c.i[1]:''):c.n>1?'stable':'1 bilan'}</i></button>`;}).join('');
+  const tiles=K.main.map(k=>{const c=cell(k);return `<button type="button" data-met="${k}" class="${k===sel?'on':''}${c.st?' st-'+c.st.lv:''}" aria-pressed="${k===sel}"><small>${esc(c.i[0])}</small><b>${fmtM(c.v)}<span>${c.i[1]}</span></b>${c.st?gaugeHtml(c.st,c.v)+`<em>${c.st.txt}</em>`:''}<i class="${c.dd&&c.i[2]&&(c.dd>0?1:-1)===c.i[2]?'g':''}">${c.n>1&&c.dd?sgn(c.dd)+(c.i[1]?' '+c.i[1]:''):c.n>1?'stable':'1 bilan'}</i></button>`;}).join('');
   const sb=k=>{if(!E.some(m=>mv(m,k)!=null))return '<span>–</span>';const c=cell(k);return `<button type="button" data-met="${k}" class="${k===sel?'on':''}${c.st?' st-'+c.st.lv:''}" aria-label="${esc(c.i[0])}${c.st?' : '+c.st.txt:''}">${fmtM(c.v)}</button>`;};
   const pr=S.prof,leg=!pr?`<div class="bw-leg"><span>Renseigne ton profil pour colorer les indicateurs selon ton sexe, ton âge et ta taille.</span><button type="button" class="linkb" data-prof>Régler mon profil</button></div>`
     :pr.age<18?'':`<div class="bw-leg"><span class="st-g"><i class="dot"></i>${cnt.g} dans le repère</span><span class="st-w"><i class="dot"></i>${cnt.w} à surveiller</span><span class="st-b"><i class="dot"></i>${cnt.b} hors repère</span></div><p class="hint bw-note">Repères pour ${pr.sex==='f'?'une femme':'un homme'} de ${pr.age} ans, ${fmtM(pr.h/100)} m. Ils situent une mesure, sans remplacer l'avis d'un médecin.</p>`;
@@ -3051,7 +3092,7 @@ const remoteReady=initRemote().then(()=>true);
 Promise.all([splashDone,Promise.race([remoteReady,new Promise(r=>setTimeout(()=>r(false),5000))])]).then(([,ok])=>{if(ok&&!S.prof&&!S.profAsked&&!anySheetOpen()&&$('doneModal').hidden)openProf();});
 initSample();
 if(IS_PWA&&navigator.storage&&navigator.storage.persist){try{navigator.storage.persist();}catch(e){}}
-window.__fp={status,readBackup,parseBoditrax,parseVisbody,DAYS,drawEx,openEx,toggleSet,showDone,S:()=>S,openProf,openBw,parseBwText,fromAI,parseDateAny,rerender,phases,runBwFile};
+window.__fp={status,gaugeDist,readBackup,parseBoditrax,parseVisbody,DAYS,drawEx,openEx,toggleSet,showDone,S:()=>S,openProf,openBw,parseBwText,fromAI,parseDateAny,rerender,phases,runBwFile};
 
 </script>
 <script>if('serviceWorker' in navigator){var hadSW=!!navigator.serviceWorker.controller,swReload=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(hadSW&&!swReload){swReload=true;location.reload();}});window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(r){document.addEventListener('visibilitychange',function(){if(!document.hidden)r.update().catch(function(){});});}).catch(function(){});});}</script>
