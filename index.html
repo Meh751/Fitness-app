@@ -2341,7 +2341,7 @@ function runImport(txt){
   catch(e){er.textContent=importMsg(e);er.hidden=false;}
 }
 function applyTheme(){if(!IS_PWA)return;const r=document.documentElement;if(S.theme==='light'||S.theme==='dark')r.setAttribute('data-theme',S.theme);else r.removeAttribute('data-theme');}
-const APP_VERSION='16 nov. · 18';
+const APP_VERSION='9 déc. · 19';
 function renderSettings(){
   $('appVer').textContent='Version '+APP_VERSION+(IS_PWA?(isStandalone()?' · app installée':' · navigateur'):' · app Claude');
   const pr=S.prof;$('profSum').innerHTML=pr?`<b style="color:var(--ink)">${GOALS[pr.goal][1]} · ${LEVELS[pr.level].toLowerCase()} · ${pr.freq} séances par semaine</b><br>${pr.focus&&pr.focus.length?'Priorités : '+listFr(pr.focus.map(g=>GRP[g].toLowerCase()))+'<br>':''}${fmt1(curWeight())} kg · ${pr.h} cm · ${pr.age} ans${pr.target?` · objectif ${fmt1(pr.target)} kg`:''}`:'Réponds à quelques questions (poids, taille, âge, objectif) pour adapter tes séances et tes apports.';
@@ -3226,33 +3226,36 @@ function parseBoditrax(text){
       const k=BTX[nm];if(k==='kg')m.kg=r[nm];else if(k==='mm'||k==='vf')m[k]=r[nm];else x[k||nm]=r[nm];});
     if(m.kg&&x.fm!=null)m.fat=x.fm/m.kg*100;m.x=x;return m;}));
 }
-/* Visbody "Rapport Composition corporelle": read from the text of the PDF, placed by position on the page */
+/* Visbody "Rapport Composition corporelle" / "Body Composition Report": read from the text of the PDF, placed by position on the page */
 function parseVisbody(items,pageW){
-  if(!/composition corporelle|tgc|mgc/.test(plain(items.map(i=>i.s).join(' '))))return null;
+  if(!/composition corporelle|tgc|mgc|body composition|bfp|body fat mass/.test(plain(items.map(i=>i.s).join(' '))))return null;
   const num=t=>{const m=String(t).match(/^-?\d+(?:\.\d+)?/);return m?parseFloat(m[0]):null;};
   const isVal=i=>/^-?\d/.test(i.s)&&!/^\d{4}-\d{2}/.test(i.s),L=pageW*.2,R=pageW*.62;
   const rowVal=re=>{for(const lab of items){if(lab.x>L||!re.test(plain(lab.s)))continue;
     const c=items.filter(i=>isVal(i)&&i.x<R&&i.x>lab.x+lab.w-2&&Math.abs(i.y-lab.y)<=9).sort((a,b)=>a.x-b.x)[0];if(c)return num(c.s);}return null;};
   const under=re=>{const h=items.find(i=>re.test(plain(i.s))&&i.x>L&&i.x<R);if(!h)return null;
     const c=items.filter(i=>/^\d+(\.\d+)? ?\[/.test(i.s)&&i.y<h.y&&i.y>h.y-110&&i.x>h.x-25&&i.x<h.x+h.w+12).sort((a,b)=>b.y-a.y)[0];return c||null;};
-  const kg=rowVal(/^poids/);if(kg==null)return null;
+  const kg=rowVal(/^(poids|weight)/);if(kg==null)return null;
   const BR=/\[(\d+(?:\.\d+)?)~(\d+(?:\.\d+)?)\]/,rg={},q={};
+  /* row labels of the report, in French and in English */
+  const RX={fm:/^(mgc|body fat mass)/,ffm:/^(mmc|fat free mass)/,smm:/^(mms|smm)\b/,mm:/^(masse musculaire|lean mass)/,water:/^(eau corporelle|body water)/,icw:/^(eau intracellulaire|icw\b)/,ecw:/^(eau extracellulaire|ecw( kg)?$)/,
+    ecwr:/^(ratio ecw|ecw ?\/ ?tbw)/,fat:/^(tgc|bfp)\b/,bmi:/^(imc|bmi)\b/,whr:/^(rth|whr)\b/,bmr:/^(mb\b|basal metabolism)/,ma:/^(age metabolique|metabolic age)/,vf:/^(niveau de graisse|visceral fat)/};
   const rowRng=(k,re)=>{for(const lab of items){if(lab.x>L||!re.test(plain(lab.s)))continue;
     const c=items.filter(i=>BR.test(i.s)&&i.x<R&&i.x>lab.x+lab.w-2&&Math.abs(i.y-lab.y)<=9).sort((a,b)=>a.x-b.x)[0];if(c){const m=c.s.match(BR);rg[k]=[parseFloat(m[1]),parseFloat(m[2])];return;}}};
-  [['fm',/^mgc/],['ffm',/^mmc/],['smm',/^mms/],['mm',/^masse musculaire/],['water',/^eau corporelle/],['icw',/^eau intracellulaire/],['ecw',/^eau extracellulaire/],['ecwr',/^ratio ecw/],['fat',/^tgc/],['whr',/^rth/],['vf',/^niveau de graisse/]].forEach(a=>rowRng(a[0],a[1]));
+  [['fm',RX.fm],['ffm',RX.ffm],['smm',RX.smm],['mm',RX.mm],['water',RX.water],['icw',RX.icw],['ecw',RX.ecw],['ecwr',RX.ecwr],['fat',RX.fat],['whr',RX.whr],['vf',RX.vf]].forEach(a=>rowRng(a[0],a[1]));
   const x={},put=(k,v)=>{if(v!=null)x[k]=v;};
-  put('fm',rowVal(/^mgc/));put('ffm',rowVal(/^mmc/));put('smm',rowVal(/^mms/));put('water',rowVal(/^eau corporelle/));put('icw',rowVal(/^eau intracellulaire/));put('ecw',rowVal(/^eau extracellulaire/));
-  put('ecwr',rowVal(/^ratio ecw/));put('bmi',rowVal(/^imc/));put('whr',rowVal(/^rth/));put('bmr',rowVal(/^mb\b/));put('ma',rowVal(/^age metabolique/));[['min',/^sel inorganique/],['prot',/^masse de proteine/]].forEach(a=>{const c=under(a[1]);if(!c)return;put(a[0],num(c.s));const m=c.s.match(BR);if(m)rg[a[0]]=[parseFloat(m[1]),parseFloat(m[2])];});
-  const sc=items.map(i=>i.s.match(/^Note\s+(\d+(?:\.\d+)?)/)).find(Boolean);if(sc)x.score=parseFloat(sc[1]);
+  ['fm','ffm','smm','water','icw','ecw'].forEach(k=>put(k,rowVal(RX[k])));
+  ['ecwr','bmi','whr','bmr','ma'].forEach(k=>put(k,rowVal(RX[k])));[['min',/^(sel inorganique|inorganic salts?)/],['prot',/^(masse de proteine|protein)/]].forEach(a=>{const c=under(a[1]);if(!c)return;put(a[0],num(c.s));const m=c.s.match(BR);if(m)rg[a[0]]=[parseFloat(m[1]),parseFloat(m[2])];});
+  const sc=items.map(i=>i.s.match(/^(?:Note|Score)\s+(\d+(?:\.\d+)?)/)).find(Boolean);if(sc)x.score=parseFloat(sc[1]);
   const seg=(re,pre)=>{const h=items.find(i=>re.test(plain(i.s)));if(!h)return;
     const ns=items.filter(i=>/^\d+\.\d+$/.test(i.s)&&i.x>h.x-12&&i.y<h.y-8&&i.y>h.y-112).sort((a,b)=>b.y-a.y||a.x-b.x);if(ns.length!==5)return;
     const arms=ns.slice(0,2).sort((a,b)=>a.x-b.x),legs=ns.slice(3).sort((a,b)=>a.x-b.x);
     [['LA',arms[0]],['RA',arms[1]],['T',ns[2]],['LL',legs[0]],['RL',legs[1]]].forEach(a=>{x[pre+a[0]]=num(a[1].s);
-      const t=items.find(i=>Math.abs(i.x-a[1].x)<14&&i.y<a[1].y-5&&i.y>a[1].y-16&&/^(haute?|normale?|basse?|bas)$/.test(plain(i.s)));if(t)q[pre+a[0]]=plain(t.s).charAt(0);});};
-  seg(/^masse graisseuse par segment/,'f');seg(/^masse musculaire par segment/,'m');
+      const t=items.find(i=>Math.abs(i.x-a[1].x)<14&&i.y<a[1].y-5&&i.y>a[1].y-16&&/^(haute?|normale?|basse?|bas|over|high|normal|under|low)$/.test(plain(i.s)));if(t){const w=plain(t.s);q[pre+a[0]]=/^(over|high)/.test(w)?'h':/^(under|low)/.test(w)?'b':w.charAt(0);}});};
+  seg(/^(masse graisseuse par segment|segmental fat analysis)/,'f');seg(/^(masse musculaire par segment|segmental lean analysis)/,'m');
   const dt=items.map(i=>i.s.match(/(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/)).find(Boolean)||items.map(i=>i.s.match(/(\d{4}-\d{2}-\d{2})/)).find(Boolean);
   const m={d:dt?dt[1]:null,t:dt&&dt[2]?dt[2]:'',kg,src:'visbody',x,rg,q};
-  const fat=rowVal(/^tgc/),mm=rowVal(/^masse musculaire/),vf=rowVal(/^niveau de graisse/);
+  const fat=rowVal(RX.fat),mm=rowVal(RX.mm),vf=rowVal(RX.vf);
   if(fat!=null)m.fat=fat;else if(x.fm!=null)m.fat=x.fm/kg*100;if(mm!=null)m.mm=mm;if(vf!=null)m.vf=vf;
   return m;
 }
@@ -3321,7 +3324,7 @@ async function runBwFile(file){
     if(e&&e.code==='cancelled'){closeSheetEl($('bwSheet'));return;}
     const c=e&&e.code;
     W.step='error';
-    W.err=c==='none'?(isPdf?'Je ne reconnais pas ce PDF : il me faut le « Rapport Composition corporelle » de Visbody. Tu peux aussi importer une capture d\'écran du rapport.':isImg?'Je ne trouve pas de poids sur cette image. Essaie avec une capture de la page où il apparaît.':'Je ne reconnais pas ce fichier : il me faut l\'export CSV de Boditrax, ou un tableau avec une colonne de dates et une colonne de poids.')
+    W.err=c==='none'?(isPdf?'Je ne reconnais pas ce PDF : il me faut le rapport Visbody « Rapport Composition corporelle » (ou « Body Composition Report » en anglais). Tu peux aussi importer une capture d\'écran du rapport.':isImg?'Je ne trouve pas de poids sur cette image. Essaie avec une capture de la page où il apparaît.':'Je ne reconnais pas ce fichier : il me faut l\'export CSV de Boditrax, ou un tableau avec une colonne de dates et une colonne de poids.')
       :c==='pdf'?'Ce PDF ne s\'ouvre pas ici (le lecteur de PDF n\'a pas pu se charger). Vérifie ta connexion, ou importe une capture d\'écran du rapport.'
       :c==='no_ai'?'La lecture par Claude n\'est pas disponible ici pour le moment. Tu peux saisir la pesée à la main.'
       :aiErr(e);
