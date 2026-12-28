@@ -2341,7 +2341,7 @@ function runImport(txt){
   catch(e){er.textContent=importMsg(e);er.hidden=false;}
 }
 function applyTheme(){if(!IS_PWA)return;const r=document.documentElement;if(S.theme==='light'||S.theme==='dark')r.setAttribute('data-theme',S.theme);else r.removeAttribute('data-theme');}
-const APP_VERSION='9 déc. · 19';
+const APP_VERSION='28 déc. · 20';
 function renderSettings(){
   $('appVer').textContent='Version '+APP_VERSION+(IS_PWA?(isStandalone()?' · app installée':' · navigateur'):' · app Claude');
   const pr=S.prof;$('profSum').innerHTML=pr?`<b style="color:var(--ink)">${GOALS[pr.goal][1]} · ${LEVELS[pr.level].toLowerCase()} · ${pr.freq} séances par semaine</b><br>${pr.focus&&pr.focus.length?'Priorités : '+listFr(pr.focus.map(g=>GRP[g].toLowerCase()))+'<br>':''}${fmt1(curWeight())} kg · ${pr.h} cm · ${pr.age} ans${pr.target?` · objectif ${fmt1(pr.target)} kg`:''}`:'Réponds à quelques questions (poids, taille, âge, objectif) pour adapter tes séances et tes apports.';
@@ -2979,7 +2979,7 @@ const MET=[['fat','Masse grasse','%',-1],['fm','Masse grasse','kg',-1],['mm','Ma
   ['vf','Graisse viscérale','',-1],['waist','Tour de taille','cm',-1],['whr','Ratio taille / hanches','',-1],['bmi','IMC','',0],['bmr','Métabolisme de base','kcal',0],['ma','Âge métabolique','ans',-1],
   ['water','Eau corporelle','kg',0],['icw','Eau intracellulaire','kg',0],['ecw','Eau extracellulaire','kg',0],['ecwr','Eau extra / eau totale','',0],['bone','Masse osseuse','kg',0],['min','Minéraux','kg',0],['prot','Protéines','kg',0],['score','Score du bilan','',1]];
 const SEG=[['LA','Bras gauche'],['RA','Bras droit'],['T','Tronc'],['LL','Jambe gauche'],['RL','Jambe droite']];
-const RAWLAB={PhaseAngleRightLeg:'Angle de phase · jambe droite',PhaseAngleLeftLeg:'Angle de phase · jambe gauche',PhaseAngleRightArm:'Angle de phase · bras droit',PhaseAngleLeftArm:'Angle de phase · bras gauche',PhaseAngleLeftLegLeftArm:'Angle de phase · côté gauche',PhaseAngleRightLegLeftLeg:'Angle de phase · jambes',SarcopeniaSMI:'Indice de masse musculaire (SMI)',SarcopeniaASMBW:'Muscle des membres / poids',MuscleScore:'Score musculaire',LegMuscleScore:'Score musculaire des jambes',BmrScore:'Score du métabolisme'};
+const RAWLAB={PhaseAngleRightLeg:'Angle de phase · jambe droite',PhaseAngleLeftLeg:'Angle de phase · jambe gauche',PhaseAngleRightArm:'Angle de phase · bras droit',PhaseAngleLeftArm:'Angle de phase · bras gauche',PhaseAngleLeftLegLeftArm:'Angle de phase · côté gauche',PhaseAngleRightLegLeftLeg:'Angle de phase · jambes',SarcopeniaSMI:'Indice de masse musculaire (SMI)',SarcopeniaASMBW:'Muscle des membres / poids',MuscleScore:'Score musculaire',LegMuscleScore:'Score musculaire des jambes',BmrScore:'Score du métabolisme',RightLegMuscleMassScore:'Score musculaire · jambe droite'};
 const SEGRE=/^([fm])(LA|RA|T|LL|RL)$/;
 function metInfo(k){
   const m=MET.find(q=>q[0]===k);if(m)return [m[1],m[2],m[3]];
@@ -3217,14 +3217,18 @@ function parseBoditrax(text){
     if(/^"?User [A-Za-z ]+Details/i.test(line)){on=false;return;}
     if(!on||/^"?BodyMetricTypeId/i.test(line))return;
     const q=line.split(line.indexOf(';')>=0?';':',').map(x=>x.trim().replace(/^"|"$/g,''));if(q.length<3)return;
-    const name=q[0],when=q[q.length-1],v=parseFloat(q.slice(1,-1).join('.').replace(',','.')),d=parseDateAny(when);
+    /* old export: Metric,value,date ; new export (Dec 2026): date,Metric,value */
+    const df=parseDateAny(q[0])&&/^[A-Za-z]/.test(q[1]),name=df?q[1]:q[0],when=df?q[0]:q[q.length-1],v=parseFloat((df?q.slice(2):q.slice(1,-1)).join('.').replace(',','.')),d=parseDateAny(when);
     if(!d||!isFinite(v)||!/^[A-Za-z][A-Za-z0-9]*$/.test(name))return;
     const tm=when.match(/(\d{1,2}):(\d{2})/),t=tm?tm[1].padStart(2,'0')+':'+tm[2]:'',key=d+' '+t;
     (scans[key]||(scans[key]={d,t,r:{}})).r[name]=v;});
-  return cleanBw(Object.values(scans).map(sc=>{const r=sc.r,x={},m={d:sc.d,t:sc.t,src:'boditrax'};
-    Object.keys(r).forEach(nm=>{if(nm==='Height'||nm==='Age')return;if(nm==='BasalMetabolicRatekJ'){x.bmr=Math.round(r[nm]/4.184);return;}
+  /* the export holds every scan of the account: only the most recent one is imported */
+  const last=Object.keys(scans).sort().pop();
+  return cleanBw((last?[scans[last]]:[]).map(sc=>{const r=sc.r,x={},m={d:sc.d,t:sc.t,src:'boditrax'};
+    Object.keys(r).forEach(nm=>{if(nm==='Height'||nm==='Age'||nm==='Gender')return;if(nm==='BasalMetabolicRatekJ'){x.bmr=Math.round(r[nm]/4.184);return;}
+      if(nm==='FatPercentage'){m.fat=r[nm];return;}
       const k=BTX[nm];if(k==='kg')m.kg=r[nm];else if(k==='mm'||k==='vf')m[k]=r[nm];else x[k||nm]=r[nm];});
-    if(m.kg&&x.fm!=null)m.fat=x.fm/m.kg*100;m.x=x;return m;}));
+    if(m.fat==null&&m.kg&&x.fm!=null)m.fat=x.fm/m.kg*100;m.x=x;return m;}));
 }
 /* Visbody "Rapport Composition corporelle" / "Body Composition Report": read from the text of the PDF, placed by position on the page */
 function parseVisbody(items,pageW){
